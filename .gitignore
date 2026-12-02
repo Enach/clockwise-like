@@ -27,3 +27,6 @@ data/
 
 # Encryption key (PAC-84): never committed, never in the backup set
 encryption.env
+
+# CodeDen sessions: scratch files inside the worktree (CLAUDE.md, "Working in CodeDen")
+.scratch/

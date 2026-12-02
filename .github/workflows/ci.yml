@@ -63,9 +63,10 @@ jobs:
           sparse-checkout: scripts/ci
           sparse-checkout-cone-mode: false
 
-      # Paired PRs (factory: the api PR and its web PR land together) share the
-      # exact branch name: use the web branch with this branch's name (an open
-      # PR first), else main. Never a sibling that merely shares the pac-N
+      # Paired PRs (the api PR and its web PR land together): use the web branch
+      # with this branch's exact name (an open PR first); else the web branch of
+      # the only open PR titled [PAC-N] (then: with pac-N in its branch name);
+      # else main. Several candidates: a warning, and main, never a guess
       # (docs/factory/README.md, "Paired branches"). Same step in both repos.
       - name: Pairing script tests
         run: bash scripts/ci/pair-branch.test.sh
