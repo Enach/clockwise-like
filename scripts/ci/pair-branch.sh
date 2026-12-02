@@ -15,6 +15,8 @@
 # such as factory/pac-122-obs checked against factory/pac-122-b0 is the
 # wrong half. Rules 3 and 4 exist for CodeDen (PAC-165), whose branches are
 # codeden/<slug>-<id>: the two halves of a paired change never share a name.
+# They do pick a single unrelated open PR that shares the pac-N, so keep one
+# [PAC-N] pair in flight at a time (docs/factory/README.md, "Paired branches").
 #
 # This file is identical in Enach/clockwise-like and Enach/smart-calendar-flow.
 # Tests: scripts/ci/pair-branch.test.sh (run by CI right before the pairing).
@@ -31,11 +33,15 @@
 #   Pure: no network, no globals.
 pair_decide() {
   local branch=$1 names_ok=$2 names=$3 prs_ok=$4 prs=$5 label=${6:-other}
-  local t m o heads by_title by_head n ref=main why
+  local t tag m o heads by_title by_head n ref=main why
   t=$(grep -oiE -- 'pac-[0-9]+' <<<"$branch" | head -1 | tr '[:upper:]' '[:lower:]' || true)
+  tag=$(printf '%s' "$t" | tr '[:lower:]' '[:upper:]')
   heads=$(printf '%s\n' "$prs" | awk -F'\t' 'NF && $1 != "" {print $1}' || true)
   if [ -z "$t" ]; then
     why="no pac-N in branch name"
+    case "$branch" in codeden/*)
+      echo "::notice::$branch has no pac-N, so no [PAC-N] PR of the $label repo can be looked for; using main (a paired change needs pac-N in the branch name)" ;;
+    esac
   elif [ "$names_ok" != 1 ]; then
     why="could not list $label branches"
     echo "::warning::could not list $label branches; using main"
@@ -57,22 +63,22 @@ pair_decide() {
       ref=$(_pair_pick "$branch" "$m") why="same name as this branch, no open PR"
     elif [ "$prs_ok" != 1 ]; then
       why="no $label branch named $branch, and could not list open $label PRs"
-      echo "::warning::could not list open $label PRs, so no PR titled [${t^^}] could be looked for; using main"
+      echo "::warning::could not list open $label PRs, so no PR titled [$tag] could be looked for; using main"
     else
       by_title=$(_pair_by_title "$t" "$prs")
       by_head=""
       if [ -z "$by_title" ]; then by_head=$(_pair_by_head "$t" "$heads"); fi
-      echo "open $label PRs titled [${t^^}]: $(printf '%s\n' "$by_title" | paste -sd' ' -) | with $t in the branch name: $(printf '%s\n' "$by_head" | paste -sd' ' -)"
+      echo "open $label PRs titled [$tag]: $(printf '%s\n' "$by_title" | paste -sd' ' -) | with $t in the branch name: $(printf '%s\n' "$by_head" | paste -sd' ' -)"
       if [ -n "$by_title" ]; then
-        n=$(printf '%s\n' "$by_title" | wc -l)
+        n=$(($(printf '%s\n' "$by_title" | wc -l)))
         if [ "$n" -eq 1 ]; then
-          ref=$by_title why="the only open $label PR titled [${t^^}]"
+          ref=$by_title why="the only open $label PR titled [$tag]"
         else
-          why="$n open $label PRs titled [${t^^}], not guessing"
-          echo "::warning::$n open $label PRs are titled [${t^^}] ($(printf '%s\n' "$by_title" | paste -sd' ' -)); not guessing which one pairs with $branch, using main"
+          why="$n open $label PRs titled [$tag], not guessing"
+          echo "::warning::$n open $label PRs are titled [$tag] ($(printf '%s\n' "$by_title" | paste -sd' ' -)); not guessing which one pairs with $branch, using main"
         fi
       elif [ -n "$by_head" ]; then
-        n=$(printf '%s\n' "$by_head" | wc -l)
+        n=$(($(printf '%s\n' "$by_head" | wc -l)))
         if [ "$n" -eq 1 ]; then
           ref=$by_head why="the only open $label PR with $t in its branch name"
         else
@@ -80,7 +86,7 @@ pair_decide() {
           echo "::warning::$n open $label PRs have $t in their branch name ($(printf '%s\n' "$by_head" | paste -sd' ' -)); not guessing which one pairs with $branch, using main"
         fi
       else
-        why="no $label branch named $branch and no open $label PR for ${t^^}"
+        why="no $label branch named $branch and no open $label PR for $tag"
       fi
     fi
   fi

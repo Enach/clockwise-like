@@ -220,10 +220,12 @@ Rules 3 and 4 (PAC-165) are for CodeDen, whose branches
 `factory/pac-122-b0` was once checked against api `factory/pac-122-obs` (a
 sibling batch that merely shared the `pac-N`) and `openapi-check` failed. The
 residual risk is a **single** unrelated open PR with the same `pac-N`, which
-rules 3 and 4 do pick; so keep at most one open `[PAC-N]` PR per repo while a
-paired change with that N is in flight (open the next `[PAC-N]` pair after this
-one merges). A wrong pairing shows up as a red `openapi-check`, not a false
-green. The step logs its candidates and its decision (`web ref: …` /
+rules 3 and 4 do pick; so keep **one `[PAC-N]` pair in flight at a time across
+both repos**: open no other `[PAC-N]` PR in either repo until both halves of the
+current one have merged. That includes batches of one ticket (`-b0`, `-b1`,
+`-obs`): with a merged api `-b0` and an open api `-obs`, web `-b0` now pairs with
+`-obs`, so run such batches strictly one after the other. A wrong pairing
+usually shows up as a red `openapi-check`. The step logs its candidates and its decision (`web ref: …` /
 `api ref: …` and why).
 
 **Order of a paired contract change.** Both PRs must be open at the same time
@@ -235,7 +237,9 @@ with api `main` (old bundle). So:
    red until step 2, which is expected;
 2. open the web PR (`[PAC-N] …`), with `src/api/generated/` regenerated from
    the api PR's bundle; its CI pairs with the api PR (rule 3) and goes green;
-3. re-run the api PR's CI in full (below), which now pairs with the web PR;
+3. re-run the api PR's CI in full (below), which now pairs with the web PR; the
+   web session does this right after opening its PR (the api session has
+   usually ended by then);
 4. merge the api PR first (the contract moves first, §1), then the web PR.
    Merging deletes the api branch and closes its PR, so a later web run pairs
    with api `main`, which now holds the contract.
@@ -249,7 +253,9 @@ succeeds, so GitHub's **"Re-run failed jobs"** keeps its old output and re-runs
 the failed jobs against the old pairing. After the web half is pushed, created,
 merged or deleted, use **"Re-run all jobs"** (or push) so the pairing is computed
 again; from a shell, `gh run rerun <run-id> -R Enach/clockwise-like` (without
-`--failed`), with the run id from `gh pr checks <pr> -R Enach/clockwise-like`. In the web repo the pairing is a step of the single `verify` job, so any
+`--failed`), with the run id from `gh run list -R Enach/clockwise-like
+--branch <api branch> --workflow ci --limit 1 --json databaseId --jq
+'.[0].databaseId'`. In the web repo the pairing is a step of the single `verify` job, so any
 re-run computes it again.
 
 **Rules for agents:**
@@ -440,8 +446,8 @@ files under the git-ignored `.scratch/` of the worktree.
   not by branch name. Follow §3 "Order of a paired contract change": open the
   api PR, then the web PR with `src/api/generated/` regenerated from the api
   PR's bundle (fetched with `gh`, see the web repo's `CLAUDE.md`), re-run the
-  api PR's CI in full, merge api first, then web. Keep only one open
-  `[PAC-N]` PR per repo while the pair is in flight.
+  api PR's CI in full, merge api first, then web. Keep one `[PAC-N]` pair in
+  flight at a time across both repos.
 - **Merging.** From a checkout of the PR's repo:
   `bash scripts/factory/merge-when-green.sh <pr> "<merge record>"`. The script
   is identical in both repos (`scripts/factory/README.md`).

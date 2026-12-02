@@ -49,6 +49,15 @@ expect "branch list unreadable -> main" main \
 expect "regex characters are literal" main \
   factory/pac-127.x 1 "$(L factory/pac-127ax)" 1 ""
 
+check "codeden branch without pac-N: notice" '^::notice::codeden/take-over-28f8 has no pac-N' \
+  codeden/take-over-28f8 1 "$(L main)" 1 "$(P 'codeden/x|[PAC-163] x')"
+expect "codeden branch without pac-N -> main" main \
+  codeden/take-over-28f8 1 "$(L main)" 1 "$(P 'codeden/x|[PAC-163] x')"
+expect "a later whole-token pac-N in the head ref still counts" fix/xpac-165-then-pac-165 \
+  codeden/pac-165-a-1 1 "$(L main)" 1 "$(P 'fix/xpac-165-then-pac-165|untagged')"
+expect "PR list readable but empty -> main" main \
+  codeden/pac-165-a-1 1 "$(L main)" 1 ""
+
 # Rule 3 (PAC-165): exactly one open PR titled [PAC-N].
 expect "single [PAC-N] title (CodeDen names differ)" codeden/pac-165-contract-web-9f3a \
   codeden/pac-165-contract-api-1b2c 1 "$(L main codeden/pac-165-contract-web-9f3a codeden/other-77)" \
