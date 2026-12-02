@@ -197,30 +197,59 @@ in the future, it fails the release run, which is what notifies the owner.
 
 ### Paired branches
 
-**The two halves of a paired change carry the exact same branch name** in both
-repos (`factory/pac-127` in `clockwise-like` and `factory/pac-127` in
-`smart-calendar-flow`). CI pairs on that name and nothing else. The rule, in
+CI runs each half of a paired change against the other half: the api PR's
+`openapi-check` compares the web branch's generated types with this bundle, and
+the web PR's `openapi-check` compares its generated types with the api branch's
+bundle. Which branch of the other repo a run uses is decided by
 `scripts/ci/pair-branch.sh` (identical in both repos, tested by
-`scripts/ci/pair-branch.test.sh` in CI right before it runs):
+`scripts/ci/pair-branch.test.sh` in CI right before it runs), in this order:
 
 1. no `pac-N` in this branch's name → the other repo's `main`;
 2. the other repo has a branch with exactly this name (compared
    case-insensitively) → that branch, preferring one with an open PR;
-3. otherwise → the other repo's `main`.
+3. the other repo has **exactly one** open PR whose title starts with
+   `[PAC-N]` (same N, case-insensitive) → that PR's branch;
+4. no such title, and exactly one open PR whose branch name contains `pac-N`
+   as a whole token (`pac-12` is not `pac-127`) → that PR's branch;
+5. otherwise → the other repo's `main`.
 
-A different branch that merely shares the `pac-N` is never used. A ticket split
-into batches (`factory/pac-122-b0`, `factory/pac-122-b1`, `factory/pac-122-obs`)
-names each batch the same in both repos; once one half has merged and its branch
-is deleted, the other half pairs with `main`, which then holds that half. Before
-PAC-127 the fallback picked a sibling batch, so web `factory/pac-122-b0` was
-checked against api `factory/pac-122-obs` and `openapi-check` failed. The step
-logs its candidates and its decision (`web ref: …` / `api ref: …` and why).
+Rules 3 and 4 (PAC-165) are for CodeDen, whose branches
+(`codeden/<slug>-<id>`) never carry the same name in both repos. When rule 3 or
+4 finds **several** candidates, the step does not guess: it emits a
+`::warning::` listing them and uses `main`. Guessing is the PAC-127 hazard: web
+`factory/pac-122-b0` was once checked against api `factory/pac-122-obs` (a
+sibling batch that merely shared the `pac-N`) and `openapi-check` failed. The
+residual risk is a **single** unrelated open PR with the same `pac-N`, which
+rules 3 and 4 do pick; so keep at most one open `[PAC-N]` PR per repo while a
+paired change with that N is in flight (open the next `[PAC-N]` pair after this
+one merges). A wrong pairing shows up as a red `openapi-check`, not a false
+green. The step logs its candidates and its decision (`web ref: …` /
+`api ref: …` and why).
+
+**Order of a paired contract change.** Both PRs must be open at the same time
+for both CIs to be green: the api PR is red on `openapi-check` while it pairs
+with web `main` (old generated types), and the web PR is red while it pairs
+with api `main` (old bundle). So:
+
+1. open the api PR (`[PAC-N] …`, contract + backend); its `openapi-check` is
+   red until step 2, which is expected;
+2. open the web PR (`[PAC-N] …`), with `src/api/generated/` regenerated from
+   the api PR's bundle; its CI pairs with the api PR (rule 3) and goes green;
+3. re-run the api PR's CI in full (below), which now pairs with the web PR;
+4. merge the api PR first (the contract moves first, §1), then the web PR.
+   Merging deletes the api branch and closes its PR, so a later web run pairs
+   with api `main`, which now holds the contract.
+
+`merge-when-green.sh` re-runs a run whose paired branch moved or was merged; it
+does not notice that a run which paired with `main` now has a PR to pair with,
+so step 3 is a manual re-run.
 
 In the api repo the pairing is its own job (`pair web branch`), which
 succeeds, so GitHub's **"Re-run failed jobs"** keeps its old output and re-runs
 the failed jobs against the old pairing. After the web half is pushed, created,
 merged or deleted, use **"Re-run all jobs"** (or push) so the pairing is computed
-again. In the web repo the pairing is a step of the single `verify` job, so any
+again; from a shell, `gh run rerun <run-id> -R Enach/clockwise-like` (without
+`--failed`), with the run id from `gh pr checks <pr> -R Enach/clockwise-like`. In the web repo the pairing is a step of the single `verify` job, so any
 re-run computes it again.
 
 **Rules for agents:**
@@ -395,24 +424,24 @@ configurable). `.codeden/project.json` in each repo gives the setup commands and
 the fast checks a session runs after each turn; the slow gates (database tests,
 lint, sfguard, e2e) stay in CI.
 
-- **Single-repo change.** The `codeden/...` branch is fine: no branch of the
-  same name exists in the other repo, so CI pairs it with the other repo's
-  `main` (§3 "Paired branches" rules 1 and 3). Open the PR with CodeDen's **Open PR** or `gh pr create`, titled
-  `[PAC-N] …`.
-- **Paired change (both repos).** CI pairs only branches with the same name
-  containing `pac-N`, and the two CodeDen sessions have different branch names.
-  So publish each half under the same factory name, `factory/pac-N-<slug>`, and
-  open the PRs from it instead of from CodeDen's **Open PR** (which pushes the
-  `codeden/...` branch):
-  ```bash
-  git push origin HEAD:refs/heads/factory/pac-N-<slug>
-  gh pr create --head factory/pac-N-<slug> --base main --title "[PAC-N] …" --body-file pr-body.md
-  ```
-  Use the same `<slug>` in both repos. The body file carries the checks you
-  actually ran and their output (§3 rule 1); `gh` needs a body when it is not
-  run interactively. Later pushes go to the same remote branch the same way;
-  after a rebase use `git push --force-with-lease origin
-  HEAD:refs/heads/factory/pac-N-<slug>`.
+CodeDen builds the work from GitHub issues: **one issue = one PR** in that
+issue's repo, titled `[PAC-N] …` (the issue's title already starts that way).
+Each repo's `CLAUDE.md` ("Working in CodeDen") lists the session rules: read
+the other repo only through `gh`, never through a sibling checkout; scratch
+files under the git-ignored `.scratch/` of the worktree.
+
+- **Single-repo change.** The `codeden/...` branch is fine: open the PR with
+  CodeDen's **Open PR** or `gh pr create`, titled `[PAC-N] …`. If the other
+  repo has no open `[PAC-N]` PR, CI pairs with its `main` (§3 "Paired
+  branches", rule 5).
+- **Paired change (both repos).** Keep CodeDen's `codeden/...` branches (they
+  must contain `pac-N`, which they do when the issue title starts with
+  `[PAC-N]`); CI finds the other half by its open `[PAC-N]` PR (§3 rule 3),
+  not by branch name. Follow §3 "Order of a paired contract change": open the
+  api PR, then the web PR with `src/api/generated/` regenerated from the api
+  PR's bundle (fetched with `gh`, see the web repo's `CLAUDE.md`), re-run the
+  api PR's CI in full, merge api first, then web. Keep only one open
+  `[PAC-N]` PR per repo while the pair is in flight.
 - **Merging.** From a checkout of the PR's repo:
   `bash scripts/factory/merge-when-green.sh <pr> "<merge record>"`. The script
   is identical in both repos (`scripts/factory/README.md`).

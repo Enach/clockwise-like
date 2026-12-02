@@ -58,6 +58,17 @@ Before every commit touching `backend/` or `mcp/`:
 
 The `.githooks/pre-commit` hook enforces build + lint automatically. Coverage is **not** enforced by the hook (testcontainers are slow), but must be verified manually before pushing.
 
-## Running the factory from CodeDen
+## Working in CodeDen
 
-In a CodeDen session, follow `docs/factory/README.md` §9: a change that touches both repos is pushed under the same `factory/pac-N-<slug>` branch in each repo (CI pairs on that name), and PRs merge through `scripts/factory/merge-when-green.sh`.
+CodeDen builds Paceday work from GitHub issues (full process: `docs/factory/README.md` §9; merges go through `scripts/factory/merge-when-green.sh`).
+
+- **One issue = one PR in this repo.** The PR title starts with `[PAC-N]`, the issue's number; keep CodeDen's `codeden/...` branch (its name carries `pac-N` from the issue title).
+- **The web repo (`Enach/smart-calendar-flow`) is read only through `gh`**: `gh api repos/Enach/smart-calendar-flow/contents/<path>?ref=<branch>` (add `-H "Accept: application/vnd.github.raw"` for the file itself), `gh pr list -R Enach/smart-calendar-flow --search "[PAC-N] in:title"`, `gh pr view <n> -R Enach/smart-calendar-flow`, `gh pr diff <n> -R Enach/smart-calendar-flow`. Never through `../smart-calendar-flow`, `~/paceday/...` or any other path outside this worktree.
+- Never read or list `~/.codeden`.
+- Scratch files go in `.scratch/` inside the worktree (git-ignored), not `/tmp`.
+- **Paired contract change** (this PR changes `contracts/openapi/`, the web issue regenerates its client): CI checks each half against the other repo's open PR titled `[PAC-N]` (`scripts/ci/pair-branch.sh`, §3 "Paired branches"), and both CIs are green only while **both PRs are open at once**:
+  1. Open this (api) PR first. Its `openapi-check` is red until the web PR exists, because it compares web `main`'s generated types with the new bundle. That is expected: do not change anything to turn it green.
+  2. The web issue's session then opens its `[PAC-N]` PR, regenerated from this PR's bundle; its CI pairs with this PR.
+  3. Re-run this PR's CI in full (`gh run rerun <run-id>`, not `--failed`: the `pair web branch` job must run again) so it pairs with the web PR.
+  4. Merge this PR first, then the web PR.
+  Keep at most one open `[PAC-N]` PR per repo while the pair is in flight: with two, the pairing will not guess and uses `main` (red).
