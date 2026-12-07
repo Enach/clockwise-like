@@ -18,7 +18,7 @@ ARG VITE_SENTRY_DSN=""
 ENV VITE_SENTRY_DSN=${VITE_SENTRY_DSN}
 RUN npm run build
 
-FROM golang:1.25-alpine AS server-builder
+FROM golang:1.26-alpine AS server-builder
 WORKDIR /build
 COPY docker/fileserver/ .
 RUN CGO_ENABLED=0 GOOS=linux go build -o fileserver .
