@@ -135,7 +135,7 @@ func buildImages() error {
 	}
 	// The shipped file server, built as docker/frontend.dockerfile builds it,
 	// serving a placeholder page instead of the SPA bundle.
-	frontend := `FROM golang:1.25-alpine AS server-builder
+	frontend := `FROM golang:1.26-alpine AS server-builder
 WORKDIR /build
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -o fileserver . && mkdir -p /srv && \

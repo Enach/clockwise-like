@@ -7,7 +7,7 @@ RUN npm install
 COPY docs/ .
 RUN npm run build
 
-FROM golang:1.25-alpine AS server-builder
+FROM golang:1.26-alpine AS server-builder
 WORKDIR /build
 COPY docker/fileserver/ .
 RUN CGO_ENABLED=0 GOOS=linux go build -o fileserver .

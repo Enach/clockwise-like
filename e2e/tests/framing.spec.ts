@@ -96,8 +96,9 @@ test.describe('PAC-81 Q-O2: framing', () => {
   // Spec AC-16 (revision 3) frames /settings/..%2Fbook/<slug> (200 from the
   // file server, the app's not-found page) rather than /book//<slug>: the
   // real file server (docker/fileserver, Go ServeMux) answers /book//<slug>
-  // with a 301 to /book/<slug>, so the only document a frame can end on there
-  // is the genuine booking page. That 301 carries DENY (header test below).
+  // with a 307 to /book/<slug> (301 before Go 1.26), so the only document a frame
+  // can end on there is the genuine booking page. That redirect carries DENY
+  // (header test below).
   test('PAC-91: crafted addresses that normalise to /book/ are refused', async ({ page, cspViolations }) => {
     test.info().annotations.push({ type: CSP_VIOLATIONS_EXPECTED, description: 'the two refused crafted frames' });
     const bookUrl = `${BASE_URL}/book/${LINKS.uiBooking.slug}`;
@@ -209,11 +210,12 @@ test.describe('PAC-81 Q-O2: framing', () => {
     expect(api.headers()['x-frame-options']).toBe('DENY');
     // PAC-91 AC-16, header half: the raw path decides too. The first two
     // answer 200 with the SPA, so only the headers keep them out of a frame;
-    // /book//<slug> is the file server's 301 to the booking page, refused too.
+    // /book//<slug> is the file server's redirect to the booking page (307 since
+    // Go 1.26's ServeMux, 301 before), refused too.
     for (const [path, status] of [
       ['/app/team/invite/..%2F..%2F..%2Fbook%2Fx', 200],
       [`/settings/..%2Fbook/${LINKS.uiBooking.slug}`, 200],
-      [`/book//${LINKS.uiBooking.slug}`, 301],
+      [`/book//${LINKS.uiBooking.slug}`, 307],
     ] as const) {
       const crafted = await request.get(path, { maxRedirects: 0 });
       expect(crafted.status(), path).toBe(status);
