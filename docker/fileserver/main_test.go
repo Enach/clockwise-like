@@ -183,3 +183,21 @@ func TestIndexWithoutHeadIsAnError(t *testing.T) {
 		}
 	}
 }
+
+// PAC-91 AC-16: a path with an empty segment (/book//<slug>) is redirected to
+// the clean path, never served as a page. Go 1.26's ServeMux answers 307 (301
+// before); the e2e framing test pins the same status.
+func TestEmptySegmentRedirectsToCleanPath(t *testing.T) {
+	h, err := newHandler(newTestRoot(t), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/book//some-slug", nil))
+	if rr.Code != http.StatusTemporaryRedirect {
+		t.Fatalf("status = %d, want %d", rr.Code, http.StatusTemporaryRedirect)
+	}
+	if got := rr.Header().Get("Location"); got != "/book/some-slug" {
+		t.Fatalf("Location = %q, want /book/some-slug", got)
+	}
+}
